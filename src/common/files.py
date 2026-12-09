@@ -18,9 +18,7 @@ ScanFinishedCallback: TypeAlias = Callback[list[str]]
 def lrc_base_path(filename: str) -> str:
     """Return the audio file path without its extension, used as the base for
     sidecar ``.lrc``/``.txt`` files."""
-    dirname = os.path.dirname(filename)
-    filename_no_ext = os.path.splitext(os.path.basename(filename))[0]
-    return f"{dirname}/{filename_no_ext}"
+    return os.path.splitext(filename)[0]
 
 
 def lyrics_lrc_path(filename: str, is_plain: bool, plain_as_txt: bool) -> str:
@@ -62,9 +60,19 @@ def write_lyrics_file(api: PluginApi, file_path: str, lyrics: str) -> str | None
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(lyrics)
         if os.path.exists(file_path):
-            shutil.copymode(file_path, temp_path)
+            try:
+                shutil.copymode(file_path, temp_path)
+            except OSError:
+                api.logger.debug(
+                    f"{plugin_name(api)}: Could not copy permissions to {temp_path}"
+                )
         else:
-            os.chmod(temp_path, 0o644)
+            try:
+                os.chmod(temp_path, 0o644)
+            except OSError:
+                api.logger.debug(
+                    f"{plugin_name(api)}: Could not set permissions on {temp_path}"
+                )
         os.replace(temp_path, file_path)
     except Exception as e:
         if temp_path is not None and os.path.exists(temp_path):
