@@ -5,6 +5,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from src.common.files import (
     find_orphaned_sidecars,
     has_matching_audio,
@@ -18,18 +20,100 @@ from src.common.files import (
 )
 
 
-def test_lrc_base_path() -> None:
-    assert lrc_base_path("/music/artist/song.mp3") == "/music/artist/song"
-    assert lrc_base_path("/m/song.flac") == "/m/song"
-    assert lrc_base_path("/a/b/with.dots.name.ogg") == "/a/b/with.dots.name"
+# ---------------------------------------------------------------------------
+# lrc_base_path
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "filename,expected",
+    [
+        # POSIX
+        ("/music/artist/song.mp3", "/music/artist/song"),
+        ("/m/song.flac", "/m/song"),
+        ("/a/b/with.dots.name.ogg", "/a/b/with.dots.name"),
+        # Relative
+        ("song.mp3", "song"),
+        ("a/b/song.mp3", "a/b/song"),
+        # Windows drive paths
+        (r"C:\Music\song.mp3", r"C:\Music\song"),
+        (r"C:\Music\a.b\song.flac", r"C:\Music\a.b\song"),
+        (r"D:\song.mp3", r"D:\song"),
+        # Windows drive with forward slashes (mixed)
+        ("C:/Music/song.mp3", "C:/Music/song"),
+        # UNC network paths (backslash)
+        (r"\\server\share\song.mp3", r"\\server\share\song"),
+        (r"\\server\share\a.b\song.flac", r"\\server\share\a.b\song"),
+        # UNC network paths (forward slash)
+        ("//server/share/song.mp3", "//server/share/song"),
+        ("//server/share/a.b/song.flac", "//server/share/a.b/song"),
+        # Extension edge cases
+        ("/m/song", "/m/song"),          # no extension
+        ("/m/song.", "/m/song"),         # trailing dot
+        ("/m/.hidden", "/m/.hidden"),    # dotfile: splitext treats as no ext
+        ("/m/song.tar.gz", "/m/song.tar"),  # only last ext stripped
+    ],
+)
+def test_lrc_base_path(filename: str, expected: str) -> None:
+    assert lrc_base_path(filename) == expected
 
 
-def test_lyrics_lrc_path() -> None:
-    assert lyrics_lrc_path("/m/song.mp3", False, False) == "/m/song.lrc"
-    assert lyrics_lrc_path("/m/song.mp3", True, False) == "/m/song.lrc"
-    assert lyrics_lrc_path("/m/song.mp3", True, True) == "/m/song.txt"
-    assert lyrics_lrc_path("/m/song.mp3", False, True) == "/m/song.lrc"
+def test_lrc_base_path_preserves_separators() -> None:
+    """The base path must preserve the original separator style so that
+    downstream open() calls see the same representation."""
+    # Windows backslash path must not become forward-slash
+    assert "\\" in lrc_base_path(r"C:\Music\song.mp3")
+    # POSIX forward-slash path must not become backslash
+    assert "/" in lrc_base_path("/music/song.mp3")
+    # UNC backslash path must keep its double-backslash prefix
+    assert lrc_base_path(r"\\server\share\song.mp3").startswith("\\\\")
+    # UNC forward-slash path must keep its double-forward-slash prefix
+    assert lrc_base_path("//server/share/song.mp3").startswith("//")
 
+
+# ---------------------------------------------------------------------------
+# lyrics_lrc_path
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "filename,prefer_txt,plain_as_txt,expected",
+    [
+        # POSIX
+        ("/m/song.mp3", False, False, "/m/song.lrc"),
+        ("/m/song.mp3", True, False, "/m/song.lrc"),
+        ("/m/song.mp3", True, True, "/m/song.txt"),
+        ("/m/song.mp3", False, True, "/m/song.lrc"),
+        # Windows drive
+        (r"C:\M\song.mp3", False, False, r"C:\M\song.lrc"),
+        (r"C:\M\song.mp3", True, True, r"C:\M\song.txt"),
+        # UNC backslash
+        (r"\\server\share\song.mp3", False, False, r"\\server\share\song.lrc"),
+        (r"\\server\share\song.mp3", True, True, r"\\server\share\song.txt"),
+        # UNC forward-slash
+        ("//server/share/song.mp3", False, False, "//server/share/song.lrc"),
+        ("//server/share/song.mp3", True, True, "//server/share/song.txt"),
+    ],
+)
+def test_lyrics_lrc_path(
+    filename: str, prefer_txt: bool, plain_as_txt: bool, expected: str
+) -> None:
+    assert lyrics_lrc_path(filename, prefer_txt, plain_as_txt) == expected
+
+
+def test_lyrics_lrc_path_preserves_separators() -> None:
+    """lyrics_lrc_path must not inject '/' into a Windows or UNC path."""
+    win = lyrics_lrc_path(r"C:\M\song.mp3", False, False)
+    assert "\\" in win and "/" not in win
+
+    unc = lyrics_lrc_path(r"\\server\share\song.mp3", False, False)
+    assert unc.startswith("\\\\") and "/" not in unc
+
+    posix = lyrics_lrc_path("/m/song.mp3", False, False)
+    assert "/" in posix
+
+
+# ---------------------------------------------------------------------------
+# read/write roundtrip
+# ---------------------------------------------------------------------------
 
 def test_read_write_roundtrip(tmp_path: Path, make_api: Callable[..., Any]) -> None:
     api = make_api()
@@ -37,6 +121,19 @@ def test_read_write_roundtrip(tmp_path: Path, make_api: Callable[..., Any]) -> N
     assert write_lyrics_file(api, str(target), "héllo\nworld") is None
     assert read_lyrics_file(str(target)) == "héllo\nworld"
 
+
+def test_read_write_roundtrip_unicode_filename(
+    tmp_path: Path, make_api: Callable[..., Any]
+) -> None:
+    api = make_api()
+    target = tmp_path / "日本語-ñ.lrc"
+    assert write_lyrics_file(api, str(target), "hello") is None
+    assert read_lyrics_file(str(target)) == "hello"
+
+
+# ---------------------------------------------------------------------------
+# write_lyrics_file
+# ---------------------------------------------------------------------------
 
 def test_write_lyrics_file_preserves_permissions(
     tmp_path: Path, make_api: Callable[..., Any]
@@ -77,6 +174,80 @@ def test_write_lyrics_file_preserves_old_on_failure(
     assert target.read_text(encoding="utf-8") == "old"
     assert not list(tmp_path.glob(".lrc-*.tmp"))
 
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only path semantics")
+def test_write_lyrics_file_windows_drive_path(
+    tmp_path: Path, make_api: Callable[..., Any]
+) -> None:
+    """Ensure a Windows drive path (backslash) round-trips through write/read."""
+    api = make_api()
+    target = tmp_path / "song.lrc"
+    native = str(target)  # already backslash on Windows
+
+    assert write_lyrics_file(api, native, "windows") is None
+    assert read_lyrics_file(native) == "windows"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only path semantics")
+def test_write_lyrics_file_accepts_forward_slash_windows(
+    tmp_path: Path, make_api: Callable[..., Any]
+) -> None:
+    """Forward-slash variant of a Windows path should resolve to the same file."""
+    api = make_api()
+    target = tmp_path / "song.lrc"
+    forward = str(target).replace("\\", "/")
+
+    assert write_lyrics_file(api, forward, "forward") is None
+    assert read_lyrics_file(str(target)) == "forward"
+
+
+def test_write_lyrics_file_tolerates_chmod_failure(
+    tmp_path: Path, make_api: Callable[..., Any], monkeypatch: Any
+) -> None:
+    """A share that rejects POSIX modes must not fail the whole write."""
+    api = make_api()
+    target = tmp_path / "song.lrc"
+
+    def fail_chmod(*args: Any, **kwargs: Any) -> None:
+        raise OSError("operation not permitted")
+
+    monkeypatch.setattr(os, "chmod", fail_chmod)
+
+    assert write_lyrics_file(api, str(target), "net") is None
+    assert read_lyrics_file(str(target)) == "net"
+
+
+def test_write_lyrics_file_tolerates_copymode_failure(
+    tmp_path: Path, make_api: Callable[..., Any], monkeypatch: Any
+) -> None:
+    """A share that rejects mode copying must still replace the sidecar."""
+    api = make_api()
+    target = tmp_path / "song.lrc"
+    target.write_text("old", encoding="utf-8")
+
+    def fail_copymode(*args: Any, **kwargs: Any) -> None:
+        raise OSError("operation not permitted")
+
+    monkeypatch.setattr("shutil.copymode", fail_copymode)
+
+    assert write_lyrics_file(api, str(target), "new") is None
+    assert target.read_text(encoding="utf-8") == "new"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX filename byte semantics")
+def test_read_write_roundtrip_non_utf8_filename(
+    tmp_path: Path, make_api: Callable[..., Any]
+) -> None:
+    """Filenames that are not valid UTF-8 must round-trip (no Qt/QUrl layer)."""
+    api = make_api()
+    target = os.fsdecode(os.fsencode(str(tmp_path)) + b"/bad\xff.lrc")
+    assert write_lyrics_file(api, target, "hello") is None
+    assert read_lyrics_file(target) == "hello"
+
+
+# ---------------------------------------------------------------------------
+# remove_lrc_files
+# ---------------------------------------------------------------------------
 
 def test_remove_lrc_files(tmp_path: Path, make_api: Callable[..., Any]) -> None:
     api = make_api()
@@ -126,6 +297,10 @@ def test_remove_lrc_files_skips_new_file(
     assert not txt.exists()
 
 
+# ---------------------------------------------------------------------------
+# has_matching_audio
+# ---------------------------------------------------------------------------
+
 def test_has_matching_audio(tmp_path: Path, make_api: Callable[..., Any]) -> None:
     api = make_api()
     (tmp_path / "song.mp3").write_text("", encoding="utf-8")
@@ -142,6 +317,22 @@ def test_has_matching_audio_normalizes_extension(
 
     assert has_matching_audio(api, str(tmp_path / "song"))
 
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only path semantics")
+def test_has_matching_audio_forward_slash_windows(
+    tmp_path: Path, make_api: Callable[..., Any]
+) -> None:
+    """Forward-slash base paths must still find the audio file on Windows."""
+    api = make_api()
+    (tmp_path / "song.mp3").write_text("", encoding="utf-8")
+    base = str(tmp_path / "song").replace("\\", "/")
+
+    assert has_matching_audio(api, base)
+
+
+# ---------------------------------------------------------------------------
+# find_orphaned_sidecars
+# ---------------------------------------------------------------------------
 
 def test_find_orphaned_sidecars(tmp_path: Path, make_api: Callable[..., Any]) -> None:
     api = make_api(config={"plain_as_txt": False})
@@ -194,6 +385,10 @@ def test_find_orphaned_sidecars_no_formats(
     assert api.logger.warnings
 
 
+# ---------------------------------------------------------------------------
+# remove_sidecars
+# ---------------------------------------------------------------------------
+
 def test_remove_sidecars(tmp_path: Path, make_api: Callable[..., Any]) -> None:
     api = make_api()
     first = tmp_path / "a.lrc"
@@ -209,6 +404,10 @@ def test_remove_sidecars(tmp_path: Path, make_api: Callable[..., Any]) -> None:
     assert not first.exists()
     assert not second.exists()
 
+
+# ---------------------------------------------------------------------------
+# scan_orphaned_sidecars
+# ---------------------------------------------------------------------------
 
 def test_scan_orphaned_sidecars_runs_in_task(
     tmp_path: Path, make_api: Callable[..., Any], monkeypatch: Any
