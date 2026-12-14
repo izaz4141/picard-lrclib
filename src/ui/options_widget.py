@@ -12,10 +12,9 @@ class LrclibOptionsWidget(QtWidgets.QWidget):
 
     def __init__(
         self,
-        parent: QtWidgets.QWidget | None = None,
         options: Sequence[Option] | None = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__()
         opts = options or OPTIONS
 
         self.box = QtWidgets.QVBoxLayout(self)

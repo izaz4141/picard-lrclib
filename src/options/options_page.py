@@ -25,7 +25,7 @@ class LrclibLyricsOptionsPage(OptionsPage):
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         """Build the options page widgets."""
         super().__init__(parent)
-        self.widget = LrclibOptionsWidget(self, OPTIONS)
+        self.widget = LrclibOptionsWidget(OPTIONS)
         self.box = QtWidgets.QVBoxLayout(self)
         self.box.addWidget(self.widget)
         self.widget.cleanup_button.clicked.connect(self.clean_orphaned_lyrics_files)
