@@ -39,7 +39,7 @@ def show_search_table(
     layout.addLayout(search_layout)
 
     table = QtWidgets.QTableWidget(dialog)
-    table.setColumnCount(6)
+    table.setColumnCount(7)
     table.setHorizontalHeaderLabels(
         ["#", "Name", "Artist", "Length", "Album", "Synced", "Lyricsfile"]
     )
