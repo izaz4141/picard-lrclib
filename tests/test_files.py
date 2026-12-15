@@ -19,6 +19,8 @@ from src.common.files import (
     write_lyrics_file,
 )
 
+from src.common.models import LyricsType
+
 
 # ---------------------------------------------------------------------------
 # lrc_base_path
@@ -75,39 +77,51 @@ def test_lrc_base_path_preserves_separators() -> None:
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
-    "filename,prefer_txt,plain_as_txt,expected",
+    "filename,lyrics_type,plain_as_txt,lyricsfile_as_yml,expected",
     [
         # POSIX
-        ("/m/song.mp3", False, False, "/m/song.lrc"),
-        ("/m/song.mp3", True, False, "/m/song.lrc"),
-        ("/m/song.mp3", True, True, "/m/song.txt"),
-        ("/m/song.mp3", False, True, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.SYNCED, False, False, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.SYNCED, False, True, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.PLAIN, False, False, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.PLAIN, False, True, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.LYRICSFILE, False, False, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.LYRICSFILE, False, True, "/m/song.yml"),
+
+        ("/m/song.mp3", LyricsType.PLAIN, True, False, "/m/song.txt"),
+        ("/m/song.mp3", LyricsType.PLAIN, True, True, "/m/song.txt"),
+        ("/m/song.mp3", LyricsType.SYNCED, True, False, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.SYNCED, True, True, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.LYRICSFILE, True, False, "/m/song.lrc"),
+        ("/m/song.mp3", LyricsType.LYRICSFILE, True, True, "/m/song.yml"),
         # Windows drive
-        (r"C:\M\song.mp3", False, False, r"C:\M\song.lrc"),
-        (r"C:\M\song.mp3", True, True, r"C:\M\song.txt"),
+        (r"C:\M\song.mp3", LyricsType.SYNCED, False, False, r"C:\M\song.lrc"),
+        (r"C:\M\song.mp3", LyricsType.PLAIN, True, False, r"C:\M\song.txt"),
+        (r"C:\M\song.mp3", LyricsType.LYRICSFILE, False, True, r"C:\M\song.yml"),
         # UNC backslash
-        (r"\\server\share\song.mp3", False, False, r"\\server\share\song.lrc"),
-        (r"\\server\share\song.mp3", True, True, r"\\server\share\song.txt"),
+        (r"\\server\share\song.mp3", LyricsType.SYNCED, False, False, r"\\server\share\song.lrc"),
+        (r"\\server\share\song.mp3", LyricsType.PLAIN, True, False, r"\\server\share\song.txt"),
+        (r"\\server\share\song.mp3", LyricsType.LYRICSFILE, True, True, r"\\server\share\song.yml"),
         # UNC forward-slash
-        ("//server/share/song.mp3", False, False, "//server/share/song.lrc"),
-        ("//server/share/song.mp3", True, True, "//server/share/song.txt"),
+        ("//server/share/song.mp3", LyricsType.SYNCED, False, False, "//server/share/song.lrc"),
+        ("//server/share/song.mp3", LyricsType.PLAIN, True, False, "//server/share/song.txt"),
+        ("//server/share/song.mp3", LyricsType.LYRICSFILE, True, True, "//server/share/song.yml"),
     ],
 )
 def test_lyrics_lrc_path(
-    filename: str, prefer_txt: bool, plain_as_txt: bool, expected: str
+    filename: str, lyrics_type: LyricsType, plain_as_txt: bool, lyricsfile_as_yml: bool, expected: str
 ) -> None:
-    assert lyrics_lrc_path(filename, prefer_txt, plain_as_txt) == expected
+    assert lyrics_lrc_path(filename, lyrics_type, plain_as_txt, lyricsfile_as_yml) == expected
 
 
 def test_lyrics_lrc_path_preserves_separators() -> None:
     """lyrics_lrc_path must not inject '/' into a Windows or UNC path."""
-    win = lyrics_lrc_path(r"C:\M\song.mp3", False, False)
+    win = lyrics_lrc_path(r"C:\M\song.mp3", LyricsType.SYNCED, False, False)
     assert "\\" in win and "/" not in win
 
-    unc = lyrics_lrc_path(r"\\server\share\song.mp3", False, False)
+    unc = lyrics_lrc_path(r"\\server\share\song.mp3", LyricsType.SYNCED, False, False)
     assert unc.startswith("\\\\") and "/" not in unc
 
-    posix = lyrics_lrc_path("/m/song.mp3", False, False)
+    posix = lyrics_lrc_path("/m/song.mp3", LyricsType.SYNCED, False, False)
     assert "/" in posix
 
 

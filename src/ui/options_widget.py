@@ -6,6 +6,9 @@ from PyQt6 import QtWidgets
 
 from ..options.config import Option, OPTIONS
 
+PRIORITY_MIN = -1
+PRIORITY_MAX = 99
+
 
 class LrclibOptionsWidget(QtWidgets.QWidget):
     """Widget containing LRCLIB options UI elements."""
@@ -20,10 +23,27 @@ class LrclibOptionsWidget(QtWidgets.QWidget):
         self.box = QtWidgets.QVBoxLayout(self)
 
         self.checkboxes: dict[str, QtWidgets.QCheckBox] = {}
+        self.spinboxes: dict[str, QtWidgets.QSpinBox] = {}
         for option in opts:
-            checkbox = QtWidgets.QCheckBox(option.desc, self)
-            self.box.addWidget(checkbox)
-            self.checkboxes[option.key] = checkbox
+            # bool must be checked first: bool is a subclass of int.
+            if isinstance(option.default, bool):
+                checkbox = QtWidgets.QCheckBox(option.desc, self)
+                self.box.addWidget(checkbox)
+                self.checkboxes[option.key] = checkbox
+            else:
+                row = QtWidgets.QHBoxLayout()
+                label = QtWidgets.QLabel(option.desc + ":", self)
+                spinbox = QtWidgets.QSpinBox(self)
+                spinbox.setRange(PRIORITY_MIN, PRIORITY_MAX)
+                spinbox.setValue(option.default)
+                spinbox.setToolTip(
+                    "Higher values are preferred. Use a negative value to disable this type."
+                )
+                row.addWidget(label)
+                row.addWidget(spinbox)
+                row.addStretch()
+                self.box.addLayout(row)
+                self.spinboxes[option.key] = spinbox
 
         self.box.addSpacing(20)
 

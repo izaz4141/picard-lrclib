@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from picard.plugin3.api import PluginApi
 
-from .models import LrclibTrack
+from .models import LrclibTrack, LyricsType, LyricsTypePref, default_lyrics_preference
 
 
 def plugin_name(api: PluginApi) -> str:
@@ -37,18 +37,26 @@ def truncate_text(text: str, max_lines: int = 5, max_chars_per_line: int = 46) -
 
 
 def pick_lyrics(
-    track: LrclibTrack, prefer_synced_lyrics: bool = True
-) -> tuple[str | None, bool]:
-    """Return ``(lyrics, is_plain)``, preferring synced lyrics unless disabled."""
-    synced = track.get("syncedLyrics")
-    plain = track.get("plainLyrics")
-    order = (
-        ((synced, False), (plain, True))
-        if prefer_synced_lyrics
-        else ((plain, True), (synced, False))
+    track: LrclibTrack, lyrics_type_preference: list[LyricsTypePref] = default_lyrics_preference
+) -> tuple[str | None, LyricsType]:
+    """Return ``(lyrics, lyrics_type)``, preferring synced lyrics changed."""
+    lyrics_map = {
+        LyricsType.PLAIN: track.get("plainLyrics"),
+        LyricsType.SYNCED: track.get("syncedLyrics"),
+        LyricsType.LYRICSFILE: track.get("lyricsfile"),
+        LyricsType.NONE: "",
+    }
+
+    lyrics_type_preference.sort(key=lambda tup: tup[1], reverse=True)
+
+    order = sorted(
+        [(lyrics_map[lyrics_type], lyrics_type, priority) for lyrics_type, priority in lyrics_type_preference if priority >= 0],
+        key=lambda t: t[2],
+        reverse=True,
     )
+
     return next(
-        (lyric for lyric in order if lyric[0] and lyric[0].strip()), (None, False)
+        ((lyric[0], lyric[1]) for lyric in order if lyric[0] and lyric[0].strip()), (None, LyricsType.NONE)
     )
 
 

@@ -9,6 +9,7 @@ from picard.plugin3.api import PluginApi
 from picard.util.thread import Callback, run_task
 
 from .util import plugin_name
+from .models import LyricsType
 
 
 # Called on the main thread with the scan result (``result``) or ``error``.
@@ -17,13 +18,13 @@ ScanFinishedCallback: TypeAlias = Callback[list[str]]
 
 def lrc_base_path(filename: str) -> str:
     """Return the audio file path without its extension, used as the base for
-    sidecar ``.lrc``/``.txt`` files."""
+    sidecar ``.lrc``/``.txt``/`.yml` files."""
     return os.path.splitext(filename)[0]
 
 
-def lyrics_lrc_path(filename: str, is_plain: bool, plain_as_txt: bool) -> str:
+def lyrics_lrc_path(filename: str, lyrics_type: LyricsType, plain_as_txt: bool, lyricsfile_as_yml: bool) -> str:
     """Return the sidecar path matching the given audio filename."""
-    ext = ".txt" if (is_plain and plain_as_txt) else ".lrc"
+    ext = ".txt" if (lyrics_type is LyricsType.PLAIN and plain_as_txt) else ".yml" if (lyrics_type is LyricsType.LYRICSFILE and lyricsfile_as_yml) else ".lrc"
     return f"{lrc_base_path(filename)}{ext}"
 
 
