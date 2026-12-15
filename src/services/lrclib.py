@@ -25,6 +25,7 @@ from ..common.files import (
     write_lyrics_file,
 )
 from ..common.util import pick_lyrics, plugin_name, truncate_text
+from ..common.models import LyricsType, LyricsTypePref
 from ..ui.dialogs import confirm_yes_no, show_critical
 from ..ui.search_dialog import show_search_table
 from .webservice import request
