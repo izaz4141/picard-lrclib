@@ -31,14 +31,18 @@ class LrclibLyricsOptionsPage(OptionsPage):
         self.widget.cleanup_button.clicked.connect(self.clean_orphaned_lyrics_files)
 
     def load(self) -> None:
-        """Initialise the checkboxes from the current plugin config."""
+        """Initialise the widgets from the current plugin config."""
         for key, checkbox in self.widget.checkboxes.items():
             checkbox.setChecked(bool(self.api.plugin_config[key]))
+        for key, spinbox in self.widget.spinboxes.items():
+            spinbox.setValue(int(self.api.plugin_config[key]))
 
     def save(self) -> None:
-        """Store the checkbox states in the plugin config."""
+        """Store the widget values in the plugin config."""
         for key, checkbox in self.widget.checkboxes.items():
             self.api.plugin_config[key] = checkbox.isChecked()
+        for key, spinbox in self.widget.spinboxes.items():
+            self.api.plugin_config[key] = spinbox.value()
 
     def clean_orphaned_lyrics_files(self) -> None:
         """Prompt for a directory and scan it for orphaned lyrics sidecars."""

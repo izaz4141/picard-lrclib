@@ -9,6 +9,19 @@ from src.common.util import (
     truncate_text,
 )
 
+from src.common.models import LyricsType, LyricsTypePref
+
+LYRICSFILE_SAMPLE = """version: '1.0'
+
+metadata:
+  title: 'Morning Light'
+  artist: 'Example Artist'
+
+plain: |
+  Morning light through the window
+  A new day begins
+"""
+
 
 def test_format_duration_minutes() -> None:
     assert format_duration(0) == "0:00"
@@ -70,39 +83,134 @@ def test_truncate_text_max_lines() -> None:
 
 def test_pick_lyrics_prefers_synced() -> None:
     track = {"plainLyrics": "plain", "syncedLyrics": "[00:01.00] synced"}
-    assert pick_lyrics(track, prefer_synced_lyrics=True) == ("[00:01.00] synced", False)
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == ("[00:01.00] synced", LyricsType.SYNCED)
 
 
 def test_pick_lyrics_prefers_plain() -> None:
     track = {"plainLyrics": "plain", "syncedLyrics": "[00:01.00] synced"}
-    assert pick_lyrics(track, prefer_synced_lyrics=False) == ("plain", True)
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 1), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 0)]
+    assert pick_lyrics(track, lyrics_preference) == ("plain", LyricsType.PLAIN)
 
 
 def test_pick_lyrics_falls_back_to_plain() -> None:
     track = {"plainLyrics": "plain"}
-    assert pick_lyrics(track, prefer_synced_lyrics=True) == ("plain", True)
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == ("plain", LyricsType.PLAIN)
 
 
 def test_pick_lyrics_falls_back_to_synced() -> None:
     track = {"syncedLyrics": "[00:01.00] synced"}
-    assert pick_lyrics(track, prefer_synced_lyrics=False) == (
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 1), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 0)]
+    assert pick_lyrics(track, lyrics_preference) == (
         "[00:01.00] synced",
-        False,
+        LyricsType.SYNCED,
     )
 
 
 def test_pick_lyrics_missing() -> None:
-    assert pick_lyrics({}, prefer_synced_lyrics=True) == (None, False)
-    assert pick_lyrics({}, prefer_synced_lyrics=False) == (None, False)
+    synced_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 1)]
+    plain_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 1), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 0)]
+    assert pick_lyrics({}, synced_preference) == (None, LyricsType.NONE)
+    assert pick_lyrics({}, plain_preference) == (None, LyricsType.NONE)
 
 
 def test_pick_lyrics_ignores_empty_strings() -> None:
     track = {"plainLyrics": "", "syncedLyrics": ""}
-    assert pick_lyrics(track, prefer_synced_lyrics=True) == (None, False)
-    assert pick_lyrics(track, prefer_synced_lyrics=False) == (None, False)
+    synced_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 1)]
+    plain_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 1), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 0)]
+    assert pick_lyrics(track, synced_preference) == (None, LyricsType.NONE)
+    assert pick_lyrics(track, plain_preference) == (None, LyricsType.NONE)
 
 
 def test_pick_lyrics_ignores_whitespace() -> None:
     track = {"plainLyrics": "   ", "syncedLyrics": "\n\t"}
-    assert pick_lyrics(track, prefer_synced_lyrics=True) == (None, False)
-    assert pick_lyrics(track, prefer_synced_lyrics=False) == (None, False)
+    synced_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 1)]
+    plain_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 1), (LyricsType.LYRICSFILE, -1), (LyricsType.SYNCED, 0)]
+    assert pick_lyrics(track, synced_preference) == (None, LyricsType.NONE)
+    assert pick_lyrics(track, plain_preference) == (None, LyricsType.NONE)
+
+def test_pick_lyrics_prefers_lyricsfile() -> None:
+    track = {
+        "plainLyrics": "plain",
+        "syncedLyrics": "[00:01.00] synced",
+        "lyricsfile": LYRICSFILE_SAMPLE,
+    }
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == (LYRICSFILE_SAMPLE, LyricsType.LYRICSFILE)
+
+
+def test_pick_lyrics_prefers_lyricsfile_over_plain_only() -> None:
+    track = {"plainLyrics": "plain", "lyricsfile": LYRICSFILE_SAMPLE}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 1), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 0)]
+    assert pick_lyrics(track, lyrics_preference) == (LYRICSFILE_SAMPLE, LyricsType.LYRICSFILE)
+
+
+def test_pick_lyrics_prefers_lyricsfile_over_synced_only() -> None:
+    track = {"syncedLyrics": "[00:01.00] synced", "lyricsfile": LYRICSFILE_SAMPLE}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == (LYRICSFILE_SAMPLE, LyricsType.LYRICSFILE)
+
+
+def test_pick_lyrics_lyricsfile_only() -> None:
+    track = {"lyricsfile": LYRICSFILE_SAMPLE}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == (LYRICSFILE_SAMPLE, LyricsType.LYRICSFILE)
+
+
+def test_pick_lyrics_lyricsfile_falls_back_to_synced() -> None:
+    track = {"plainLyrics": "plain", "syncedLyrics": "[00:01.00] synced"}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == ("[00:01.00] synced", LyricsType.SYNCED)
+
+
+def test_pick_lyrics_lyricsfile_falls_back_to_plain() -> None:
+    track = {"plainLyrics": "plain", "syncedLyrics": "[00:01.00] synced"}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 1), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 0)]
+    assert pick_lyrics(track, lyrics_preference) == ("plain", LyricsType.PLAIN)
+
+
+def test_pick_lyrics_lyricsfile_empty_falls_back() -> None:
+    track = {"plainLyrics": "plain", "syncedLyrics": "[00:01.00] synced", "lyricsfile": ""}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == ("[00:01.00] synced", LyricsType.SYNCED)
+
+
+def test_pick_lyrics_lyricsfile_whitespace_falls_back() -> None:
+    track = {"plainLyrics": "plain", "lyricsfile": "  \n\t"}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == ("plain", LyricsType.PLAIN)
+
+
+def test_pick_lyrics_lyricsfile_missing() -> None:
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics({}, lyrics_preference) == (None, LyricsType.NONE)
+
+
+def test_pick_lyrics_lyricsfile_ignores_all_empty() -> None:
+    track = {"plainLyrics": "", "syncedLyrics": "", "lyricsfile": ""}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == (None, LyricsType.NONE)
+
+
+def test_pick_lyrics_lyricsfile_ignores_all_whitespace() -> None:
+    track = {"plainLyrics": "   ", "syncedLyrics": "\n\t", "lyricsfile": " \n "}
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2), (LyricsType.SYNCED, 1)]
+    assert pick_lyrics(track, lyrics_preference) == (None, LyricsType.NONE)
+
+
+def test_pick_lyrics_lyricsfile_preferred_regardless_of_order_in_list() -> None:
+    track = {
+        "plainLyrics": "plain",
+        "syncedLyrics": "[00:01.00] synced",
+        "lyricsfile": LYRICSFILE_SAMPLE,
+    }
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.SYNCED, 1), (LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, 2)]
+    assert pick_lyrics(track, lyrics_preference) == (LYRICSFILE_SAMPLE, LyricsType.LYRICSFILE)
+
+def test_pick_lyrics_lyricsfile_preferred_no_other_lyrics() -> None:
+    track = {
+        "lyricsfile": LYRICSFILE_SAMPLE,
+    }
+    lyrics_preference: list[LyricsTypePref] = [(LyricsType.SYNCED, 1), (LyricsType.PLAIN, 0), (LyricsType.LYRICSFILE, -1)]
+    assert pick_lyrics(track, lyrics_preference) == (None, LyricsType.NONE)

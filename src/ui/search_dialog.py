@@ -6,7 +6,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from picard.plugin3.api import Album, PluginApi
 
-from ..common.models import LrclibTrack
+from ..common.models import LrclibTrack, LyricsType, LyricsTypePref
 from ..common.util import format_duration, pick_lyrics, plugin_name
 from ..services.webservice import search_refresh
 from .dialogs import show_critical
@@ -39,9 +39,9 @@ def show_search_table(
     layout.addLayout(search_layout)
 
     table = QtWidgets.QTableWidget(dialog)
-    table.setColumnCount(6)
+    table.setColumnCount(7)
     table.setHorizontalHeaderLabels(
-        ["#", "Name", "Artist", "Length", "Album", "Synced"]
+        ["#", "Name", "Artist", "Length", "Album", "Synced", "Lyricsfile"]
     )
     vheader = table.verticalHeader()
     assert vheader is not None, "VHeader is unexpectedly None"
@@ -57,6 +57,7 @@ def show_search_table(
     hheader.setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
     hheader.setSectionResizeMode(4, QtWidgets.QHeaderView.ResizeMode.Interactive)
     hheader.setSectionResizeMode(5, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+    hheader.setSectionResizeMode(6, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
     table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
     table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
     table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
@@ -106,21 +107,27 @@ def show_search_table(
             table.setItem(row, 0, num_item)
 
             has_synced = item.get("syncedLyrics") or False
+            has_lyricsfile = item.get("lyricsfile") or False
             values = [
                 item.get("trackName") or "?",
                 item.get("artistName") or "?",
                 format_duration(item.get("duration", None) or 0),
                 item.get("albumName") or "?",
                 "V" if has_synced else "X",
+                "V" if has_lyricsfile else "X",
             ]
             for col, val in enumerate(values, start=1):
                 cell_item = QtWidgets.QTableWidgetItem(str(val))
                 cell_item.setData(QtCore.Qt.ItemDataRole.UserRole, item.get("id"))
-                if col in [3, 5]:
+                if col in [3, 5, 6]:
                     cell_item.setTextAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)  # type: ignore
                     if col == 5:
                         cell_item.setForeground(
                             QtGui.QColor("#2ecc71" if has_synced else "#e74c3c")
+                        )
+                    elif col == 6:
+                        cell_item.setForeground(
+                            QtGui.QColor("#2ecc71" if has_lyricsfile else "#e74c3c")
                         )
                 table.setItem(row, col, cell_item)
         table.setSortingEnabled(True)
@@ -207,15 +214,20 @@ def show_search_table(
             width = splitter.width()
             default = [int(width * 0.6), width - int(width * 0.6)]
             splitter.setSizes(preview_sizes or default)
-        lyrics, is_plain = pick_lyrics(
-            track, bool(api.plugin_config["prefer_synced_lyrics"])
+        lyrics_preference: list[LyricsTypePref] = [
+            (LyricsType.PLAIN, int(api.plugin_config["plain_lyrics_priority"])),
+            (LyricsType.SYNCED, int(api.plugin_config["synced_lyrics_priority"])),
+            (LyricsType.LYRICSFILE, int(api.plugin_config["lyricsfile_priority"])),
+        ]
+        lyrics, lyrics_type = pick_lyrics(
+            track, lyrics_preference
         )
         if not lyrics:
             lyrics_view.clear()
             lyrics_label.setText("No lyrics available for this track")
             return
         lyrics_view.setPlainText(lyrics)
-        lyrics_label.setText("Plain lyrics" if is_plain else "Synced lyrics")
+        lyrics_label.setText("Plain lyrics" if lyrics_type is LyricsType.PLAIN else "Lyricsfile" if lyrics_type is LyricsType.LYRICSFILE else "Synced lyrics")
 
     table.itemSelectionChanged.connect(sync_lyrics_preview)
 

@@ -25,6 +25,7 @@ from ..common.files import (
     write_lyrics_file,
 )
 from ..common.util import pick_lyrics, plugin_name, truncate_text
+from ..common.models import LyricsType, LyricsTypePref
 from ..ui.dialogs import confirm_yes_no, show_critical
 from ..ui.search_dialog import show_search_table
 from .webservice import request
@@ -111,7 +112,6 @@ def process_response(
                 return
 
         lyrics: str | None = None
-        is_plain = False
 
         if (
             response.get("instrumental", False)
@@ -120,8 +120,13 @@ def process_response(
         ) and (api.plugin_config["ignore_instrumental"] and method != "search"):
             lyrics = None
         else:
-            lyrics, is_plain = pick_lyrics(
-                response, bool(api.plugin_config["prefer_synced_lyrics"])
+            lyrics_preference: list[LyricsTypePref] = [
+                (LyricsType.PLAIN, int(api.plugin_config["plain_lyrics_priority"])),
+                (LyricsType.SYNCED, int(api.plugin_config["synced_lyrics_priority"])),
+                (LyricsType.LYRICSFILE, int(api.plugin_config["lyricsfile_priority"])),
+            ]
+            lyrics, lyrics_type = pick_lyrics(
+                response, lyrics_preference
             )
         if not isinstance(lyrics, str):
             return
@@ -131,7 +136,7 @@ def process_response(
             assert full_path is not None, "File path is None"
             base_path = lrc_base_path(full_path)
             file_lrc = lyrics_lrc_path(
-                full_path, is_plain, api.plugin_config["plain_as_txt"]
+                full_path, lyrics_type, api.plugin_config["plain_as_txt"], api.plugin_config["lyricsfile_as_yml"]
             )
             file_lyrics = lyrics
 
