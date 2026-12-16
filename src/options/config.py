@@ -15,9 +15,6 @@ class Option(NamedTuple):
 
 # All plugin options in display order.
 OPTIONS: tuple[Option, ...] = (
-    Option("plain_lyrics_priority", "Plain lyrics priority", 0),
-    Option("synced_lyrics_priority", "Synchronized lyrics priority", 1),
-    Option("lyricsfile_priority", "Lyricsfile priority", -1),
     Option("get_on_load", "Search for lyrics when loading tracks", False),
     Option("get_on_save", "Search for lyrics when saving files", False),
     Option("auto_overwrite", "Auto overwrite existing lyrics", False),
@@ -25,6 +22,9 @@ OPTIONS: tuple[Option, ...] = (
     Option("ignore_instrumental", "Ignore instrumental lyrics", False),
     Option("plain_as_txt", "Save plain lyrics as .txt", False),
     Option("lyricsfile_as_yml", "Save Lyricsfile as .yml", False),
+    Option("plain_lyrics_priority", "Plain lyrics priority", 0),
+    Option("synced_lyrics_priority", "Synchronized lyrics priority", 1),
+    Option("lyricsfile_priority", "Lyricsfile priority", -1),
 )
 
 

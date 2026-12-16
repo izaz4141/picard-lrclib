@@ -119,7 +119,7 @@ def show_search_table(
             for col, val in enumerate(values, start=1):
                 cell_item = QtWidgets.QTableWidgetItem(str(val))
                 cell_item.setData(QtCore.Qt.ItemDataRole.UserRole, item.get("id"))
-                if col in [3, 6]:
+                if col in [3, 5, 6]:
                     cell_item.setTextAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)  # type: ignore
                     if col == 5:
                         cell_item.setForeground(
