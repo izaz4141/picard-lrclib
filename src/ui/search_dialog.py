@@ -6,7 +6,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from picard.plugin3.api import Album, PluginApi
 
-from ..common.models import LrclibTrack, LyricsType
+from ..common.models import LrclibTrack, LyricsType, LyricsTypePref
 from ..common.util import format_duration, pick_lyrics, plugin_name
 from ..services.webservice import search_refresh
 from .dialogs import show_critical
